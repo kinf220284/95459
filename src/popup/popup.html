@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>95459</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="popup-container">
+    <header class="popup-header">
+      <h1 class="popup-title">95459</h1>
+      <p class="popup-tagline">Work the 9-5. Live the 5-9.</p>
+    </header>
+
+    <main class="popup-main">
+      <!-- State indicator -->
+      <div class="state-indicator" id="state-indicator">
+        <span class="state-dot"></span>
+        <span class="state-label" id="state-label">Loading...</span>
+      </div>
+
+      <!-- Today's info -->
+      <div class="today-info" id="today-info">
+        <div class="info-row" id="intention-row">
+          <span class="info-label">Morning intention:</span>
+          <span class="info-value" id="morning-intention">—</span>
+        </div>
+        <div class="info-row" id="evening-row">
+          <span class="info-label">Evening task:</span>
+          <span class="info-value" id="evening-task">—</span>
+        </div>
+        <div class="progress-row" id="progress-row">
+          <span class="info-label">Progress:</span>
+          <div class="progress-bar">
+            <div class="progress-fill" id="progress-fill"></div>
+          </div>
+          <span class="progress-text" id="progress-text">0/0</span>
+        </div>
+      </div>
+
+      <!-- Quick actions -->
+      <div class="quick-actions">
+        <button class="action-button" id="mute-toggle">
+          <span class="action-icon" id="mute-icon">🔔</span>
+          <span class="action-label" id="mute-label">Sounds on</span>
+        </button>
+        <button class="action-button" id="settings-button">
+          <span class="action-icon">⚙️</span>
+          <span class="action-label">Settings</span>
+        </button>
+      </div>
+    </main>
+
+    <footer class="popup-footer">
+    </footer>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>95459 Settings</title>
+  <link rel="stylesheet" href="settings.css">
+</head>
+<body>
+  <div class="settings-container">
+    <header class="settings-header">
+      <h1>95459 Settings</h1>
+      <p class="tagline">Work the 9-5. Live the 5-9.</p>
+    </header>
+
+    <main class="settings-main">
+      <!-- Time Settings -->
+      <section class="settings-section">
+        <h2>Schedule</h2>
+
+        <div class="setting-item">
+          <div class="setting-info">
+            <label for="logoff-time">Log-off time</label>
+            <p class="setting-description">When should I remind you to wrap up work?</p>
+          </div>
+          <input type="time" id="logoff-time" class="time-input" value="18:30">
+        </div>
+
+        <div class="setting-item">
+          <div class="setting-info">
+            <label for="bedtime">Bedtime</label>
+            <p class="setting-description">When do you want to start winding down?</p>
+          </div>
+          <input type="time" id="bedtime" class="time-input" value="22:30">
+        </div>
+
+        <div class="setting-item">
+          <div class="setting-info">
+            <label for="weekend-mode">Rest day mode</label>
+            <p class="setting-description">Calming prompts focused on recovery & personal time</p>
+          </div>
+          <label class="toggle">
+            <input type="checkbox" id="weekend-mode" checked>
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-item" id="rest-days-setting">
+          <div class="setting-info">
+            <label>Rest days</label>
+            <p class="setting-description">Which days are your rest days?</p>
+          </div>
+          <div class="rest-days-picker">
+            <label class="day-checkbox"><input type="checkbox" data-day="1"><span>Mon</span></label>
+            <label class="day-checkbox"><input type="checkbox" data-day="2"><span>Tue</span></label>
+            <label class="day-checkbox"><input type="checkbox" data-day="3"><span>Wed</span></label>
+            <label class="day-checkbox"><input type="checkbox" data-day="4"><span>Thu</span></label>
+            <label class="day-checkbox"><input type="checkbox" data-day="5"><span>Fri</span></label>
+            <label class="day-checkbox"><input type="checkbox" data-day="6" checked><span>Sat</span></label>
+            <label class="day-checkbox"><input type="checkbox" data-day="0" checked><span>Sun</span></label>
+          </div>
+        </div>
+      </section>
+
+      <!-- Audio Settings -->
+      <section class="settings-section">
+        <h2>Audio</h2>
+
+        <div class="setting-item">
+          <div class="setting-info">
+            <label for="audio-enabled">Voiceovers</label>
+            <p class="setting-description">Play gentle audio prompts</p>
+          </div>
+          <label class="toggle">
+            <input type="checkbox" id="audio-enabled" checked>
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-item" id="volume-setting">
+          <div class="setting-info">
+            <label for="volume">Volume</label>
+          </div>
+          <div class="volume-control">
+            <input type="range" id="volume" min="0" max="100" value="70">
+            <span id="volume-value">70%</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- History -->
+      <section class="settings-section">
+        <h2>History</h2>
+        <div id="history-container" class="history-container">
+          <p class="empty-history">No history yet. Start using 95459 to build your evening track record.</p>
+        </div>
+      </section>
+
+      <!-- About -->
+      <section class="settings-section">
+        <h2>About</h2>
+        <div class="about-content">
+          <p><strong>95459</strong></p>
+          <p class="about-meaning">9-5 for 5-9</p>
+          <p class="version">v1.0.0</p>
+          <button class="dev-tools-toggle" id="dev-tools-toggle">Show Dev Tools</button>
+        </div>
+      </section>
+
+      <!-- Dev Tools (hidden by default, toggle with Ctrl+Shift+D) -->
+      <section class="settings-section dev-tools-section" id="dev-tools" style="display: none;">
+        <h2>🛠 Dev Tools</h2>
+        <p class="setting-description" style="margin-bottom: 16px;">Simulate different times to test the flow. Press Ctrl+Shift+D to toggle this panel.</p>
+
+        <div class="setting-item">
+          <div class="setting-info">
+            <label>Current State</label>
+          </div>
+          <span id="dev-current-state" class="dev-state-badge">—</span>
+        </div>
+
+        <div class="setting-item">
+          <div class="setting-info">
+            <label for="dev-date">Simulate Date</label>
+            <p class="setting-description">Override the current date</p>
+          </div>
+          <input type="date" id="dev-date" class="time-input">
+        </div>
+
+        <div class="setting-item">
+          <div class="setting-info">
+            <label for="dev-time">Simulate Time</label>
+            <p class="setting-description">Override the current time</p>
+          </div>
+          <input type="time" id="dev-time" class="time-input">
+        </div>
+
+        <div class="dev-buttons">
+          <button id="dev-apply" class="dev-button">Apply Time Override</button>
+          <button id="dev-clear" class="dev-button dev-button-secondary">Clear Override</button>
+        </div>
+
+        <div class="setting-item" style="margin-top: 16px;">
+          <div class="setting-info">
+            <label>Force State</label>
+            <p class="setting-description">Jump to a specific state</p>
+          </div>
+          <select id="dev-force-state" class="dev-select">
+            <option value="">Select state...</option>
+            <optgroup label="Work Day">
+              <option value="MORNING_PENDING">Morning Check-in</option>
+              <option value="WORK_HOURS">Work Hours</option>
+              <option value="LOGOFF_PENDING">Log-off Ritual</option>
+              <option value="EVENING_ACTIVE">Evening Active</option>
+            </optgroup>
+            <optgroup label="Rest Day">
+              <option value="REST_MORNING_PENDING">Rest Morning</option>
+              <option value="REST_AFTERNOON_PENDING">Rest Afternoon</option>
+              <option value="REST_EVENING_PENDING">Rest Evening</option>
+              <option value="REST_ACTIVE">Rest Active</option>
+            </optgroup>
+            <optgroup label="Night">
+              <option value="BEDTIME">Bedtime</option>
+              <option value="SLEEP">Sleep</option>
+            </optgroup>
+          </select>
+        </div>
+
+        <div class="dev-buttons">
+          <button id="dev-force" class="dev-button">Force State</button>
+          <button id="dev-reset" class="dev-button dev-button-danger">Reset All Data</button>
+        </div>
+
+        <div id="dev-status" class="dev-status"></div>
+      </section>
+    </main>
+
+    <footer class="settings-footer">
+      <button id="save-button" class="save-button">Save Changes</button>
+      <p class="save-status" id="save-status"></p>
+    </footer>
+  </div>
+
+  <script src="settings.js"></script>
+</body>
+</html>

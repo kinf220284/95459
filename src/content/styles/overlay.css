@@ -1,0 +1,563 @@
+/* Design Tokens */
+:host {
+  --color-bg: rgba(26, 26, 46, 0.97);
+  --color-bg-solid: rgb(26, 26, 46);
+  --color-accent: #c9a87c;
+  --color-accent-hover: #d4b78a;
+  --color-text: #ffffff;
+  --color-text-muted: rgba(255, 255, 255, 0.7);
+  --color-text-dim: rgba(255, 255, 255, 0.65);  /* Improved contrast for WCAG AA */
+  --color-success: #7cc9a8;
+  --color-warning: #c9a87c;
+  --color-error: #c98a7c;
+  --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --radius: 16px;
+  --radius-sm: 8px;
+  --shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+  --transition: 0.3s ease;
+}
+
+/* Reset */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+/* Overlay Container */
+.overlay-backdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--color-bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font);
+  color: var(--color-text);
+  animation: fadeIn 0.4s ease;
+  z-index: 2147483647;
+}
+
+.overlay-card {
+  position: relative;
+  background: var(--color-bg-solid);
+  border-radius: var(--radius);
+  padding: 48px;
+  max-width: 480px;
+  width: 90%;
+  text-align: center;
+  box-shadow: var(--shadow);
+  animation: slideUp 0.4s ease;
+  pointer-events: auto;
+}
+
+/* Morning check-in warm glow */
+.overlay-card-morning::before {
+  content: '';
+  position: absolute;
+  inset: -40px;
+  background: radial-gradient(ellipse at bottom, rgba(201, 168, 124, 0.15), transparent 70%);
+  z-index: -1;
+  pointer-events: none;
+}
+
+/* Weekend check-in relaxed glow (softer, cooler tone) */
+.overlay-card-weekend::before {
+  content: '';
+  position: absolute;
+  inset: -40px;
+  background: radial-gradient(ellipse at bottom, rgba(124, 201, 168, 0.12), transparent 70%);
+  z-index: -1;
+  pointer-events: none;
+}
+
+/* Rest day check-in - soft green glow (calming, recovery-focused) */
+.overlay-card-rest::before {
+  content: '';
+  position: absolute;
+  inset: -40px;
+  background: radial-gradient(ellipse at bottom, rgba(124, 201, 168, 0.15), transparent 70%);
+  z-index: -1;
+  pointer-events: none;
+}
+
+/* Typography */
+.overlay-title {
+  font-size: 28px;
+  font-weight: 600;
+  margin-bottom: 8px;
+  letter-spacing: -0.5px;
+}
+
+.overlay-subtitle {
+  font-size: 16px;
+  color: var(--color-text-muted);
+  margin-bottom: 32px;
+  line-height: 1.5;
+}
+
+.overlay-label {
+  font-size: 14px;
+  color: var(--color-text-muted);
+  text-align: left;
+  margin-bottom: 8px;
+  display: block;
+}
+
+/* Form Elements */
+.overlay-input {
+  width: 100%;
+  padding: 16px 20px;
+  font-size: 16px;
+  font-family: var(--font);
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  transition: var(--transition);
+  margin-bottom: 16px;
+  pointer-events: auto;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.overlay-input:focus {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+  border-color: var(--color-accent);
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.overlay-card-morning .overlay-input:focus {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 12px 2px rgba(201, 168, 124, 0.2);
+}
+
+.overlay-input::placeholder {
+  color: var(--color-text-dim);
+}
+
+/* Input validation hint */
+.input-hint {
+  font-size: 13px;
+  color: var(--color-accent);
+  margin-top: -8px;
+  margin-bottom: 8px;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  min-height: 20px;
+}
+
+.input-hint.visible {
+  opacity: 1;
+}
+
+/* Overlay footer */
+.overlay-footer {
+  font-size: 13px;
+  color: var(--color-text-muted);
+  margin-top: 20px;
+}
+
+.overlay-textarea {
+  resize: vertical;
+  min-height: 100px;
+}
+
+/* Buttons */
+.overlay-button {
+  width: 100%;
+  padding: 16px 24px;
+  font-size: 16px;
+  font-weight: 500;
+  font-family: var(--font);
+  background: var(--color-accent);
+  color: var(--color-bg-solid);
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: var(--transition);
+  margin-top: 16px;
+}
+
+.overlay-button:hover:not(:disabled) {
+  background: var(--color-accent-hover);
+  transform: translateY(-1px);
+}
+
+.overlay-button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.overlay-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.overlay-button-secondary {
+  background: transparent;
+  color: var(--color-text-muted);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.overlay-button-secondary:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--color-text);
+}
+
+.overlay-button-secondary:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.overlay-button-small {
+  padding: 10px 16px;
+  font-size: 14px;
+  width: auto;
+  margin-top: 8px;
+}
+
+/* Micro Actions List */
+.micro-actions-list {
+  list-style: none;
+  text-align: left;
+  margin: 16px 0;
+}
+
+.micro-action-item {
+  display: flex;
+  align-items: center;
+  padding: 12px 16px;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: var(--radius-sm);
+  margin-bottom: 8px;
+  transition: var(--transition);
+}
+
+.micro-action-item:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.micro-action-checkbox {
+  width: 20px;
+  height: 20px;
+  margin-right: 12px;
+  accent-color: var(--color-accent);
+}
+
+.micro-action-text {
+  flex: 1;
+  color: var(--color-text);
+}
+
+.micro-action-text.done {
+  text-decoration: line-through;
+  color: var(--color-text-muted);
+}
+
+/* Breathing Exercise */
+.breathing-circle {
+  width: 200px;
+  height: 200px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--color-accent) 0%, rgba(201, 168, 124, 0.3) 70%);
+  margin: 32px auto;
+  animation: breathe 8s ease-in-out infinite;
+}
+
+@keyframes breathe {
+  0%, 100% { transform: scale(1); opacity: 0.7; }
+  50% { transform: scale(1.3); opacity: 1; }
+}
+
+.breathing-text {
+  font-size: 20px;
+  color: var(--color-text-muted);
+  animation: breatheText 8s ease-in-out infinite;
+}
+
+@keyframes breatheText {
+  0%, 45% { opacity: 1; }
+  50% { opacity: 0; }
+  55%, 100% { opacity: 1; }
+}
+
+/* Progress Indicator */
+.progress-dots {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin: 24px 0;
+}
+
+.progress-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.3);
+  transition: var(--transition);
+}
+
+.progress-dot.active {
+  background: var(--color-accent);
+}
+
+/* Floating Bubble */
+.floating-bubble {
+  position: fixed;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--color-bg-solid);
+  border: 2px solid var(--color-accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  box-shadow: var(--shadow);
+  z-index: 2147483646;
+  user-select: none;
+  transition: transform 0.2s ease;
+}
+
+.floating-bubble:hover {
+  transform: scale(1.1);
+}
+
+.floating-bubble:active {
+  cursor: grabbing;
+}
+
+.floating-bubble-icon {
+  font-size: 24px;
+}
+
+.floating-bubble-tooltip {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--color-bg-solid);
+  color: var(--color-text);
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  white-space: nowrap;
+  margin-bottom: 8px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+.floating-bubble:hover .floating-bubble-tooltip {
+  opacity: 1;
+}
+
+/* Animations */
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.7; }
+}
+
+/* Utility Classes */
+.text-accent {
+  color: var(--color-accent);
+}
+
+.text-muted {
+  color: var(--color-text-muted);
+}
+
+.text-success {
+  color: var(--color-success);
+}
+
+.mt-16 {
+  margin-top: 16px;
+}
+
+.mt-24 {
+  margin-top: 24px;
+}
+
+.mb-16 {
+  margin-bottom: 16px;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* Time Display */
+.time-display {
+  font-size: 48px;
+  font-weight: 300;
+  color: var(--color-accent);
+  margin: 16px 0;
+}
+
+/* Quote/Message */
+.whisper-message {
+  font-size: 18px;
+  font-style: italic;
+  color: var(--color-text-muted);
+  line-height: 1.6;
+  margin: 24px 0;
+}
+
+/* Onboarding specific */
+.onboarding-step {
+  display: none;
+}
+
+.onboarding-step.active {
+  display: block;
+}
+
+.time-picker-group {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.time-picker-group > div {
+  flex: 1;
+}
+
+/* PiP specific */
+.pip-container {
+  padding: 16px;
+  text-align: center;
+  background: var(--color-bg-solid);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.pip-time {
+  font-size: 36px;
+  font-weight: 300;
+  color: var(--color-accent);
+}
+
+.pip-message {
+  font-size: 14px;
+  color: var(--color-text-muted);
+  margin-top: 8px;
+}
+
+/* Rest Day Activity Picker */
+.activity-picker {
+  text-align: left;
+  margin: 16px 0;
+}
+
+.activity-category {
+  margin-bottom: 20px;
+}
+
+.activity-category-header {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.activity-category-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-success);
+}
+
+.activity-category-desc {
+  font-size: 12px;
+  color: var(--color-text-dim);
+}
+
+.activity-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.activity-option {
+  display: flex;
+  align-items: flex-start;
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: var(--transition);
+  border: 1px solid transparent;
+}
+
+.activity-option:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.activity-option.selected {
+  background: rgba(124, 201, 168, 0.15);
+  border-color: var(--color-success);
+}
+
+.activity-option input[type="checkbox"] {
+  margin-right: 10px;
+  margin-top: 2px;
+  accent-color: var(--color-success);
+  flex-shrink: 0;
+}
+
+.activity-text {
+  font-size: 14px;
+  color: var(--color-text);
+  line-height: 1.4;
+}
+
+.activity-option.selected .activity-text {
+  color: var(--color-success);
+}
+
+/* Rest button styling */
+.overlay-button-rest {
+  background: var(--color-success);
+  color: var(--color-bg-solid);
+}
+
+.overlay-button-rest:hover:not(:disabled) {
+  background: #8fd4b6;
+  transform: translateY(-1px);
+}
+
+/* Rest day input focus glow */
+.overlay-card-rest .overlay-input:focus {
+  border-color: var(--color-success);
+  box-shadow: 0 0 12px 2px rgba(124, 201, 168, 0.2);
+}
+
+/* Reduced motion preference */
+@media (prefers-reduced-motion: reduce) {
+  .breathing-circle,
+  .breathing-text {
+    animation: none;
+  }
+}
