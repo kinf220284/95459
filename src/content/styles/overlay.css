@@ -557,7 +557,15 @@
 /* Reduced motion preference */
 @media (prefers-reduced-motion: reduce) {
   .breathing-circle,
-  .breathing-text {
+  .breathing-text,
+  .overlay-backdrop,
+  .overlay-card {
     animation: none;
+  }
+
+  .overlay-button,
+  .floating-bubble,
+  .floating-bubble-tooltip {
+    transition: none;
   }
 }

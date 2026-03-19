@@ -357,10 +357,11 @@ class FloatingBubble {
     `;
 
     // Store bound handlers for cleanup
+    this._boundDragStart = (e) => this.handleDragStart(e);
     this._boundDragMove = (e) => this.handleDragMove(e);
     this._boundDragEnd = () => this.handleDragEnd();
 
-    this.bubble.addEventListener('mousedown', (e) => this.handleDragStart(e));
+    this.bubble.addEventListener('mousedown', this._boundDragStart);
     document.addEventListener('mousemove', this._boundDragMove);
     document.addEventListener('mouseup', this._boundDragEnd);
 
@@ -447,7 +448,11 @@ class FloatingBubble {
   }
 
   destroy() {
-    // Clean up document listeners
+    // Clean up all event listeners
+    if (this._boundDragStart) {
+      this.bubble?.removeEventListener('mousedown', this._boundDragStart);
+      this._boundDragStart = null;
+    }
     if (this._boundDragMove) {
       document.removeEventListener('mousemove', this._boundDragMove);
       document.removeEventListener('mouseup', this._boundDragEnd);
@@ -773,12 +778,14 @@ function createEveningPromptOverlay(data, onClose) {
   });
 
   didItButton.addEventListener('click', async () => {
-    checkboxes.forEach(async (cb, idx) => {
+    // Use for...of to properly await each micro-action save before continuing
+    for (const [idx, cb] of Array.from(checkboxes).entries()) {
       if (!cb.checked) {
         cb.checked = true;
+        cb.nextElementSibling.classList.add('done');
         await sendToBackground(MessageTypes.COMPLETE_MICRO_ACTION, { index: idx, done: true });
       }
-    });
+    }
     didItButton.textContent = 'Well done! 🌟';
     didItButton.disabled = true;
     setTimeout(onClose, 1000);
@@ -1096,6 +1103,7 @@ function createRestDayMorningOverlay(data, onClose) {
     // Show initial elements
     input1.classList.remove('hidden');
     input1.value = '';
+    input2.value = '';
     justRestButton.classList.remove('hidden');
     // Hide rest mode elements
     input2.classList.add('hidden');
@@ -1277,6 +1285,7 @@ function createRestDayAfternoonOverlay(data, onClose) {
     }
     input1.classList.remove('hidden');
     input1.value = '';
+    input2.value = '';
     justRestButton.classList.remove('hidden');
     input2.classList.add('hidden');
     activityPickerContainer.classList.add('hidden');
@@ -1450,6 +1459,7 @@ function createRestDayEveningOverlay(data, onClose) {
     }
     input1.classList.remove('hidden');
     input1.value = '';
+    input2.value = '';
     justRestButton.classList.remove('hidden');
     input2.classList.add('hidden');
     activityPickerContainer.classList.add('hidden');
@@ -1601,6 +1611,16 @@ async function handleStateChange(newState, data = {}) {
   console.log('95459: handleStateChange ->', newState);
   currentState = newState;
 
+  // States that show overlays
+  const overlayStates = [
+    States.MORNING_PENDING,
+    States.LOGOFF_PENDING,
+    States.BEDTIME,
+    States.REST_MORNING_PENDING,
+    States.REST_AFTERNOON_PENDING,
+    States.REST_EVENING_PENDING
+  ];
+
   // Show overlays based on state
   if (newState === States.MORNING_PENDING) {
     console.log('95459: Showing morning check-in overlay');
@@ -1620,6 +1640,10 @@ async function handleStateChange(newState, data = {}) {
   } else if (newState === States.REST_EVENING_PENDING) {
     console.log('95459: Showing rest day evening overlay');
     await showOverlay(OverlayTypes.REST_EVENING, data);
+  } else {
+    // Hide overlay for non-overlay states (e.g., WORK_HOURS, REST_ACTIVE)
+    console.log('95459: Hiding overlay for state:', newState);
+    overlayManager.hide();
   }
 
   // Handle floating bubble for evening/rest active states
