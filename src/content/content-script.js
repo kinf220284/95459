@@ -511,22 +511,54 @@ function createMorningCheckinOverlay(data, onClose) {
   container.innerHTML = `
     <div class="overlay-card overlay-card-morning">
       <h1 class="overlay-title">${greeting}</h1>
-      <p class="overlay-subtitle"><strong>Name the one thing</strong> standing between you and a guilt-free evening.</p>
-      <input type="text" class="overlay-input" id="morning-intention" placeholder="The ONE thing I'll finish today..." autofocus />
+      <p class="overlay-subtitle"><strong>What matters most</strong> to you today?</p>
+      <input type="text" class="overlay-input" id="morning-intention" placeholder="What I'm giving my attention to..." autofocus />
       <p class="input-hint" id="input-hint"></p>
+      <label class="overlay-label">Break it into small steps</label>
+      <div id="micro-actions-container">
+        <input type="text" class="overlay-input" placeholder="Step 1..." data-index="0" />
+      </div>
+      <button class="overlay-button overlay-button-secondary overlay-button-small" id="add-step-button">+ Add step</button>
       <button class="overlay-button" id="morning-submit" data-text="Lock it in" disabled>Lock it in (${Timing.BUTTON_DELAY_SECONDS})</button>
-      <p class="overlay-footer">Complete this → own your evening.</p>
+      <p class="overlay-footer">Be the architect of your day.</p>
     </div>
   `;
 
   const input = container.querySelector('#morning-intention');
+  const microContainer = container.querySelector('#micro-actions-container');
+  const addStepButton = container.querySelector('#add-step-button');
   const button = container.querySelector('#morning-submit');
   const inputHint = container.querySelector('#input-hint');
+  let stepCount = 1;
 
   function showInputHint(message) {
     inputHint.textContent = message;
     inputHint.classList.add('visible');
     setTimeout(() => inputHint.classList.remove('visible'), 2000);
+  }
+
+  function getMicroInputs() {
+    return microContainer.querySelectorAll('input');
+  }
+
+  function validateForm() {
+    const hasIntention = input.value.trim().length > 0;
+    const microInputs = getMicroInputs();
+    const hasAtLeastOneStep = Array.from(microInputs).some(i => i.value.trim().length > 0);
+    const isCounting = button.dataset.counting === 'true';
+    button.disabled = !hasIntention || !hasAtLeastOneStep || isCounting;
+  }
+
+  function addStepInput() {
+    stepCount++;
+    const newInput = document.createElement('input');
+    newInput.type = 'text';
+    newInput.className = 'overlay-input';
+    newInput.placeholder = `Step ${stepCount}...`;
+    newInput.dataset.index = stepCount - 1;
+    newInput.addEventListener('input', validateForm);
+    microContainer.appendChild(newInput);
+    newInput.focus();
   }
 
   setupButtonDelay(button);
@@ -537,17 +569,22 @@ function createMorningCheckinOverlay(data, onClose) {
       input.value = input.value.replace(forbidden, '');
       showInputHint("Just one thing. That's the magic.");
     }
-    const hasInput = input.value.trim().length > 0;
-    const isCounting = button.dataset.counting === 'true';
-    button.disabled = !hasInput || isCounting;
+    validateForm();
   });
+
+  // Add input listener to initial step
+  getMicroInputs()[0].addEventListener('input', validateForm);
+
+  addStepButton.addEventListener('click', addStepInput);
 
   button.addEventListener('click', async () => {
     const intention = input.value.trim();
     if (!intention) return;
+    const microActions = Array.from(getMicroInputs()).map(i => i.value.trim()).filter(t => t.length > 0);
+    if (microActions.length === 0) return;
     button.disabled = true;
     button.textContent = 'Locking in...';
-    const response = await sendToBackground(MessageTypes.SET_MORNING_INTENTION, { intention });
+    const response = await sendToBackground(MessageTypes.SET_MORNING_INTENTION, { intention, microActions });
     if (response?.success) onClose();
     else {
       button.disabled = false;
