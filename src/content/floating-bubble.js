@@ -23,11 +23,12 @@ class FloatingBubble {
 
     this.today = today;
 
-    // Load saved position
+    // Load saved position and lock status
     const state = await sendToBackground(MessageTypes.GET_STATE);
     if (state?.bubblePosition) {
       this.position = state.bubblePosition;
     }
+    this.isGoalLocked = state?.isGoalLocked || false;
 
     // Create container with shadow DOM
     this.container = document.createElement('div');
@@ -80,11 +81,12 @@ class FloatingBubble {
 
     const completedCount = this.today?.microActions?.filter(a => a.done).length || 0;
     const totalCount = this.today?.microActions?.length || 0;
+    const isLocked = this.isGoalLocked || false;
 
     this.bubble.innerHTML = `
       <span class="floating-bubble-icon">🌙</span>
       <div class="floating-bubble-tooltip">
-        ${this.today?.eveningTask || 'Evening mode active'}
+        ${isLocked ? '🔒 ' : ''}${this.today?.eveningTask || 'Evening mode active'}
         ${totalCount > 0 ? `<br>${completedCount}/${totalCount} steps done` : ''}
       </div>
     `;
@@ -230,8 +232,9 @@ class FloatingBubble {
   /**
    * Update bubble data
    */
-  update(today) {
+  update(today, isGoalLocked = false) {
     this.today = today;
+    this.isGoalLocked = isGoalLocked;
 
     if (this.bubble) {
       const completedCount = today?.microActions?.filter(a => a.done).length || 0;
@@ -240,7 +243,7 @@ class FloatingBubble {
       const tooltip = this.bubble.querySelector('.floating-bubble-tooltip');
       if (tooltip) {
         tooltip.innerHTML = `
-          ${today?.eveningTask || 'Evening mode active'}
+          ${isGoalLocked ? '🔒 ' : ''}${today?.eveningTask || 'Evening mode active'}
           ${totalCount > 0 ? `<br>${completedCount}/${totalCount} steps done` : ''}
         `;
       }

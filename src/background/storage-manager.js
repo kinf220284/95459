@@ -75,17 +75,23 @@ class StorageManager {
 
   /**
    * Create an empty day data structure
+   * Note: morningIntention removed - eveningTask is now set in morning check-in
    */
   createEmptyDay(dateStr) {
     return {
       date: dateStr,
-      morningIntention: null,
-      eveningTask: null,
-      microActions: [],
-      logoffTime: null,
+      eveningTask: null,              // Set during MORNING_PENDING (moved from logoff)
+      microActions: [],               // Set during MORNING_PENDING (moved from logoff)
+      goalLockedAt: null,             // When goal became locked (2hr before logoff)
+      logoffRitualCompleted: false,   // Did user complete the transition ritual?
+      logoffTime: null,               // When ritual was completed
       dismissCount: 0,
       tiredBrainTriggered: false,
-      bedtimeAcknowledged: false
+      bedtimeAcknowledged: false,
+      // Rest day intentions (unchanged)
+      restMorningIntention: null,
+      restAfternoonIntention: null,
+      restEveningIntention: null
     };
   }
 

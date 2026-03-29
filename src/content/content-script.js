@@ -85,6 +85,14 @@ const Timing = {
   BUTTON_DELAY_SECONDS: 4
 };
 
+// Default log-off ritual checklist items
+const DefaultLogoffRitual = [
+  "Close work applications",
+  "Clear browser tabs",
+  "Set 'away' status on work chat",
+  "Take a deep breath"
+];
+
 // Helper to check if today is a weekend
 function isWeekend() {
   const day = new Date().getDay();
@@ -175,7 +183,7 @@ class OverlayManager {
       position: fixed !important;
       inset: 0 !important;
       z-index: 2147483647 !important;
-      pointer-events: none !important;
+      pointer-events: none;
     `;
 
     this.shadow = this.container.attachShadow({ mode: 'closed' });
@@ -294,6 +302,8 @@ class FloatingBubble {
     this.container = null;
     this.shadow = null;
     this.bubble = null;
+    this.panel = null;
+    this.expanded = false;
     this.isDragging = false;
     this.position = { x: 20, y: 20 };
     this.today = null;
@@ -303,9 +313,9 @@ class FloatingBubble {
     if (this.container) return;
     this.today = today;
 
-    const state = await sendToBackground(MessageTypes.GET_STATE);
-    if (state?.bubblePosition) {
-      this.position = state.bubblePosition;
+    const response = await sendToBackground(MessageTypes.GET_STATE);
+    if (response?.bubblePosition) {
+      this.position = response.bubblePosition;
     }
 
     this.container = document.createElement('div');
@@ -359,13 +369,209 @@ class FloatingBubble {
     // Store bound handlers for cleanup
     this._boundDragStart = (e) => this.handleDragStart(e);
     this._boundDragMove = (e) => this.handleDragMove(e);
-    this._boundDragEnd = () => this.handleDragEnd();
+    this._boundDragEnd = (e) => this.handleDragEnd(e);
+    this._boundClickOutside = (e) => this.handleClickOutside(e);
 
     this.bubble.addEventListener('mousedown', this._boundDragStart);
     document.addEventListener('mousemove', this._boundDragMove);
     document.addEventListener('mouseup', this._boundDragEnd);
 
     this.shadow.appendChild(this.bubble);
+  }
+
+  createPanel() {
+    if (this.panel) return;
+
+    this.panel = document.createElement('div');
+    this.panel.className = 'floating-bubble-panel';
+    this.panel.style.pointerEvents = 'auto';
+
+    this.updatePanelContent();
+    this.updatePanelPosition();
+
+    // Handle checkbox changes
+    this.panel.addEventListener('change', async (e) => {
+      if (e.target.classList.contains('panel-checkbox')) {
+        const index = parseInt(e.target.dataset.index);
+        const done = e.target.checked;
+        const label = e.target.nextElementSibling;
+        if (label) label.classList.toggle('done', done);
+
+        // Update local state immediately for UI consistency
+        if (this.today?.microActions?.[index]) {
+          this.today.microActions[index].done = done;
+        }
+
+        await sendToBackground(MessageTypes.COMPLETE_MICRO_ACTION, { index, done });
+
+        // Update the bubble tooltip and panel progress
+        this.updateTooltip();
+        this.updatePanelProgress();
+      }
+    });
+
+    // Handle close button
+    this.panel.addEventListener('click', (e) => {
+      if (e.target.classList.contains('panel-close-btn')) {
+        this.collapse();
+      }
+    });
+
+    this.shadow.appendChild(this.panel);
+  }
+
+  updatePanelPosition() {
+    if (!this.panel || !this.bubble) return;
+
+    const bubbleRect = this.bubble.getBoundingClientRect();
+    const panelWidth = 280;
+    const panelHeight = Math.min(400, window.innerHeight - 40);
+    const margin = 12;
+
+    // Position panel above the bubble, centered horizontally
+    let panelRight = this.position.x + (56 / 2) - (panelWidth / 2);
+    let panelBottom = this.position.y + 56 + margin;
+
+    // Adjust if panel would go off-screen horizontally
+    if (panelRight < 10) {
+      panelRight = 10;
+    } else if (panelRight + panelWidth > window.innerWidth - 10) {
+      panelRight = window.innerWidth - panelWidth - 10;
+    }
+
+    // If panel would go off-screen vertically (above viewport), position it below the bubble
+    const spaceAbove = window.innerHeight - (this.position.y + 56);
+    if (spaceAbove < panelHeight + margin) {
+      // Not enough space above, position below if possible
+      const spaceBelow = this.position.y;
+      if (spaceBelow > panelHeight + margin) {
+        panelBottom = this.position.y - panelHeight - margin;
+      }
+    }
+
+    this.panel.style.right = `${panelRight}px`;
+    this.panel.style.bottom = `${panelBottom}px`;
+  }
+
+  updatePanelContent() {
+    if (!this.panel) return;
+
+    const intention = this.getIntention();
+    const microActions = this.today?.microActions || [];
+    const completedCount = microActions.filter(a => a.done).length;
+    const totalCount = microActions.length;
+    const isRestDay = this.isRestDayMode();
+    const panelTitle = isRestDay ? 'Your rest day goal' : 'Your evening goal';
+
+    const escapeText = (text) => {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    };
+
+    this.panel.innerHTML = `
+      <div class="panel-header">
+        <span class="panel-title">${panelTitle}</span>
+        <button class="panel-close-btn" aria-label="Close">&times;</button>
+      </div>
+      <div class="panel-goal">${escapeText(intention)}</div>
+      ${microActions.length > 0 ? `
+        <div class="panel-progress">${completedCount}/${totalCount} steps done</div>
+        <ul class="panel-checklist">
+          ${microActions.map((action, index) => `
+            <li class="panel-checklist-item">
+              <input
+                type="checkbox"
+                class="panel-checkbox"
+                id="panel-action-${index}"
+                data-index="${index}"
+                ${action.done ? 'checked' : ''}
+              />
+              <label for="panel-action-${index}" class="panel-checklist-text ${action.done ? 'done' : ''}">${escapeText(action.text)}</label>
+            </li>
+          `).join('')}
+        </ul>
+      ` : '<div class="panel-no-steps">No steps defined</div>'}
+      ${completedCount === totalCount && totalCount > 0 ? '<div class="panel-complete">All done!</div>' : ''}
+    `;
+  }
+
+  updateTooltip() {
+    const tooltip = this.bubble?.querySelector('.floating-bubble-tooltip');
+    if (tooltip) {
+      const intention = this.getIntention();
+      const microActions = this.today?.microActions || [];
+      const completedCount = microActions.filter(a => a.done).length;
+      const totalCount = microActions.length;
+
+      tooltip.innerHTML = `
+        ${intention}
+        ${totalCount > 0 ? `<br>${completedCount}/${totalCount} steps done` : ''}
+      `;
+    }
+  }
+
+  updatePanelProgress() {
+    if (!this.panel) return;
+
+    const microActions = this.today?.microActions || [];
+    const completedCount = microActions.filter(a => a.done).length;
+    const totalCount = microActions.length;
+
+    // Update progress text
+    const progressEl = this.panel.querySelector('.panel-progress');
+    if (progressEl) {
+      progressEl.textContent = `${completedCount}/${totalCount} steps done`;
+    }
+
+    // Handle "All done!" message
+    const existingComplete = this.panel.querySelector('.panel-complete');
+    if (completedCount === totalCount && totalCount > 0) {
+      if (!existingComplete) {
+        const completeDiv = document.createElement('div');
+        completeDiv.className = 'panel-complete';
+        completeDiv.textContent = 'All done!';
+        this.panel.appendChild(completeDiv);
+      }
+    } else if (existingComplete) {
+      existingComplete.remove();
+    }
+  }
+
+  expand() {
+    if (this.expanded) return;
+    this.expanded = true;
+    this.createPanel();
+    this.updatePanelContent();
+    this.updatePanelPosition();
+    this.panel.classList.add('visible');
+    this.bubble.classList.add('expanded');
+
+    // Listen for clicks outside
+    setTimeout(() => {
+      document.addEventListener('mousedown', this._boundClickOutside);
+    }, 10);
+  }
+
+  collapse() {
+    if (!this.expanded) return;
+    this.expanded = false;
+    if (this.panel) {
+      this.panel.classList.remove('visible');
+    }
+    this.bubble.classList.remove('expanded');
+    document.removeEventListener('mousedown', this._boundClickOutside);
+  }
+
+  handleClickOutside(e) {
+    // Check if the click is inside the shadow DOM elements
+    const path = e.composedPath();
+    const clickedInPanel = path.includes(this.panel);
+    const clickedInBubble = path.includes(this.bubble);
+
+    if (!clickedInPanel && !clickedInBubble) {
+      this.collapse();
+    }
   }
 
   isRestDayMode() {
@@ -407,12 +613,25 @@ class FloatingBubble {
     this.updatePosition();
   }
 
-  handleDragEnd() {
+  handleDragEnd(e) {
     if (!this.isDragging) return;
     this.isDragging = false;
     this.bubble.style.cursor = 'grab';
+
     if (this.hasMoved) {
+      // User dragged - save the new position
       sendToBackground(MessageTypes.UPDATE_BUBBLE_POSITION, { position: this.position });
+    } else {
+      // User clicked without dragging - toggle the panel
+      this.togglePanel();
+    }
+  }
+
+  togglePanel() {
+    if (this.expanded) {
+      this.collapse();
+    } else {
+      this.expand();
     }
   }
 
@@ -436,6 +655,11 @@ class FloatingBubble {
       if (icon) {
         icon.textContent = isRestDay ? '☀️' : '🌙';
       }
+
+      // Update the panel content if it's visible
+      if (this.expanded && this.panel) {
+        this.updatePanelContent();
+      }
     }
   }
 
@@ -444,6 +668,8 @@ class FloatingBubble {
   }
 
   hide() {
+    // Collapse panel when hiding bubble
+    this.collapse();
     if (this.container) this.container.style.display = 'none';
   }
 
@@ -459,6 +685,13 @@ class FloatingBubble {
       this._boundDragMove = null;
       this._boundDragEnd = null;
     }
+    if (this._boundClickOutside) {
+      document.removeEventListener('mousedown', this._boundClickOutside);
+      this._boundClickOutside = null;
+    }
+    // Collapse panel before destroying
+    this.expanded = false;
+    this.panel = null;
     if (this.container) {
       this.container.remove();
       this.container = null;
@@ -516,93 +749,70 @@ function createMorningCheckinOverlay(data, onClose) {
   container.innerHTML = `
     <div class="overlay-card overlay-card-morning">
       <h1 class="overlay-title">${greeting}</h1>
-      <p class="overlay-subtitle"><strong>What matters most</strong> to you today?</p>
-      <input type="text" class="overlay-input" id="morning-intention" placeholder="What I'm giving my attention to..." autofocus />
-      <p class="input-hint" id="input-hint"></p>
-      <label class="overlay-label">Break it into small steps</label>
+      <p class="overlay-subtitle">What's the <strong class="text-accent">one thing</strong> you want to do for yourself <strong class="text-accent">after work</strong> today?</p>
+      <label class="overlay-label">Your evening intention</label>
+      <input type="text" class="overlay-input" id="evening-task" placeholder="e.g., Work on my side project for 30 min" autofocus />
+      <label class="overlay-label">Break it down into tiny steps (optional)</label>
       <div id="micro-actions-container">
-        <input type="text" class="overlay-input" placeholder="Step 1..." data-index="0" />
+        <input type="text" class="overlay-input" placeholder="First tiny step..." data-index="0" />
+        <input type="text" class="overlay-input" placeholder="Next step..." data-index="1" />
+        <input type="text" class="overlay-input" placeholder="Final step..." data-index="2" />
       </div>
-      <button class="overlay-button overlay-button-secondary overlay-button-small" id="add-step-button">+ Add step</button>
-      <button class="overlay-button" id="morning-submit" data-text="Lock it in" disabled>Lock it in (${Timing.BUTTON_DELAY_SECONDS})</button>
-      <p class="overlay-footer">Be the architect of your day.</p>
+      <button class="overlay-button" id="morning-submit" data-text="Set my evening goal" disabled>Set my evening goal (${Timing.BUTTON_DELAY_SECONDS})</button>
+      <p class="text-muted mt-16" style="font-size: 12px;">I'll remind you when it's time to log off.</p>
     </div>
   `;
 
-  const input = container.querySelector('#morning-intention');
-  const microContainer = container.querySelector('#micro-actions-container');
-  const addStepButton = container.querySelector('#add-step-button');
+  const taskInput = container.querySelector('#evening-task');
+  const microInputs = container.querySelectorAll('#micro-actions-container input');
   const button = container.querySelector('#morning-submit');
-  const inputHint = container.querySelector('#input-hint');
-  let stepCount = 1;
-
-  function showInputHint(message) {
-    inputHint.textContent = message;
-    inputHint.classList.add('visible');
-    setTimeout(() => inputHint.classList.remove('visible'), 2000);
-  }
-
-  function getMicroInputs() {
-    return microContainer.querySelectorAll('input');
-  }
-
-  function validateForm() {
-    const hasIntention = input.value.trim().length > 0;
-    const microInputs = getMicroInputs();
-    const hasAtLeastOneStep = Array.from(microInputs).some(i => i.value.trim().length > 0);
-    const isCounting = button.dataset.counting === 'true';
-    button.disabled = !hasIntention || !hasAtLeastOneStep || isCounting;
-  }
-
-  function addStepInput() {
-    stepCount++;
-    const newInput = document.createElement('input');
-    newInput.type = 'text';
-    newInput.className = 'overlay-input';
-    newInput.placeholder = `Step ${stepCount}...`;
-    newInput.dataset.index = stepCount - 1;
-    newInput.addEventListener('input', validateForm);
-    microContainer.appendChild(newInput);
-    newInput.focus();
-  }
 
   setupButtonDelay(button);
 
-  input.addEventListener('input', () => {
-    const forbidden = /[,;.]/g;
-    if (forbidden.test(input.value)) {
-      input.value = input.value.replace(forbidden, '');
-      showInputHint("Just one thing. That's the magic.");
-    }
-    validateForm();
+  taskInput.addEventListener('input', () => {
+    const hasInput = taskInput.value.trim().length > 0;
+    const isCounting = button.dataset.counting === 'true';
+    button.disabled = !hasInput || isCounting;
   });
 
-  // Add input listener to initial step
-  getMicroInputs()[0].addEventListener('input', validateForm);
-
-  addStepButton.addEventListener('click', addStepInput);
-
   button.addEventListener('click', async () => {
-    const intention = input.value.trim();
-    if (!intention) return;
-    const microActions = Array.from(getMicroInputs()).map(i => i.value.trim()).filter(t => t.length > 0);
-    if (microActions.length === 0) return;
+    const eveningTask = taskInput.value.trim();
+    if (!eveningTask) return;
+    const microActions = Array.from(microInputs).map(i => i.value.trim()).filter(t => t.length > 0);
     button.disabled = true;
-    button.textContent = 'Locking in...';
-    const response = await sendToBackground(MessageTypes.SET_MORNING_INTENTION, { intention, microActions });
+    button.textContent = 'Setting your goal...';
+    const response = await sendToBackground(MessageTypes.SET_EVENING_TASK, { eveningTask, microActions });
     if (response?.success) onClose();
     else {
       button.disabled = false;
-      button.textContent = 'Lock it in';
+      button.textContent = 'Set my evening goal';
     }
   });
 
-  input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !button.disabled && input.value.trim()) button.click();
+  // Handle enter key on main task input - move to micro-actions
+  taskInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      microInputs[0].focus();
+    }
+  });
+
+  // Handle enter on micro action inputs
+  microInputs.forEach((input, index) => {
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (index < microInputs.length - 1) {
+          microInputs[index + 1].focus();
+        } else if (!button.disabled && taskInput.value.trim()) {
+          button.click();
+        }
+      }
+    });
   });
 
   // Focus input after a short delay (autofocus doesn't work in Shadow DOM)
-  setTimeout(() => input.focus(), 100);
+  setTimeout(() => taskInput.focus(), 100);
 
   return container;
 }
@@ -680,57 +890,194 @@ function createWeekendCheckinOverlay(data, onClose) {
 function createLogoffRitualOverlay(data, onClose) {
   const container = document.createElement('div');
   container.className = 'overlay-backdrop';
-  const bedtime = data.settings?.bedtime || '22:30';
-  const [h, m] = bedtime.split(':').map(Number);
-  const period = h >= 12 ? 'PM' : 'AM';
-  const displayHours = h % 12 || 12;
-  const bedtimeDisplay = `${displayHours}:${m.toString().padStart(2, '0')} ${period}`;
+
+  const today = data.today || {};
+  const eveningTask = today.eveningTask || null;
+  const microActions = today.microActions || [];
+
+  // Track state
+  let currentStep = 1;
+  let checklistItems = DefaultLogoffRitual.map(() => false);
+  let breathingTimer = null;
+  let breatheInterval = null;
 
   container.innerHTML = `
     <div class="overlay-card">
-      <h1 class="overlay-title">Time to log off</h1>
-      <p class="overlay-subtitle">Work day complete. What's the <strong class="text-accent">one thing</strong> you want to do for yourself this evening?</p>
-      <label class="overlay-label">Your evening intention</label>
-      <input type="text" class="overlay-input" id="evening-task" placeholder="e.g., Work on my side project for 30 min" autofocus />
-      <label class="overlay-label">Break it down into tiny steps (optional)</label>
-      <div id="micro-actions-container">
-        <input type="text" class="overlay-input" placeholder="First tiny step..." data-index="0" />
-        <input type="text" class="overlay-input" placeholder="Next step..." data-index="1" />
-        <input type="text" class="overlay-input" placeholder="Final step..." data-index="2" />
+      <!-- Progress dots -->
+      <div class="progress-dots">
+        <div class="progress-dot active" data-step="1"></div>
+        <div class="progress-dot" data-step="2"></div>
+        <div class="progress-dot" data-step="3"></div>
       </div>
-      <button class="overlay-button" id="logoff-submit" data-text="Start my evening" disabled>Start my evening (${Timing.BUTTON_DELAY_SECONDS})</button>
-      <p class="text-muted mt-16" style="font-size: 12px;">I'll gently remind you until bedtime at ${bedtimeDisplay}.</p>
+
+      <!-- Step 1: Finishing Checklist -->
+      <div class="ritual-step" id="step-1">
+        <h1 class="overlay-title">Wrapping up your work day</h1>
+        <p class="overlay-subtitle">Check off each item as you complete it</p>
+
+        <div class="ritual-checklist" id="checklist-container">
+          ${DefaultLogoffRitual.map((item, index) => `
+            <label class="ritual-checklist-item">
+              <input type="checkbox" data-index="${index}" />
+              <span class="checkmark"></span>
+              <span class="ritual-checklist-text">${item}</span>
+            </label>
+          `).join('')}
+        </div>
+
+        <button
+          class="overlay-button"
+          id="step1-continue"
+          data-text="Continue"
+          disabled
+        >
+          Continue (${Timing.BUTTON_DELAY_SECONDS})
+        </button>
+      </div>
+
+      <!-- Step 2: Breathing Moment -->
+      <div class="ritual-step hidden" id="step-2">
+        <h1 class="overlay-title">Take a moment</h1>
+        <p class="overlay-subtitle">Let work fade... your evening begins</p>
+
+        <div class="breathing-circle"></div>
+        <p class="breathing-text" id="breathing-instruction">Breathe in...</p>
+
+        <button
+          class="overlay-button overlay-button-secondary overlay-button-small"
+          id="skip-breathing"
+        >
+          Skip
+        </button>
+      </div>
+
+      <!-- Step 3: Confirm -->
+      <div class="ritual-step hidden" id="step-3">
+        <h1 class="overlay-title">Ready for your evening?</h1>
+
+        ${eveningTask ? `
+          <div class="ritual-goal-display">
+            <p class="ritual-goal-label">Your goal:</p>
+            <p class="ritual-goal-text">${escapeHtml(eveningTask)}</p>
+
+            ${microActions.length > 0 ? `
+              <p class="ritual-steps-label">Your steps:</p>
+              <ul class="micro-actions-list">
+                ${microActions.map(action => `
+                  <li class="micro-action-item">
+                    <span class="micro-action-checkbox-empty"></span>
+                    <span class="micro-action-text">${escapeHtml(action.text)}</span>
+                  </li>
+                `).join('')}
+              </ul>
+            ` : ''}
+          </div>
+        ` : `
+          <div class="ritual-goal-display">
+            <p class="ritual-goal-text text-muted" style="font-style: italic;">
+              Take time for yourself
+            </p>
+          </div>
+        `}
+
+        <button class="overlay-button" id="step3-confirm">Let's go</button>
+      </div>
     </div>
   `;
 
-  const taskInput = container.querySelector('#evening-task');
-  const microInputs = container.querySelectorAll('#micro-actions-container input');
-  const button = container.querySelector('#logoff-submit');
+  // Elements
+  const step1 = container.querySelector('#step-1');
+  const step2 = container.querySelector('#step-2');
+  const step3 = container.querySelector('#step-3');
+  const progressDots = container.querySelectorAll('.progress-dot');
+  const checkboxes = container.querySelectorAll('#checklist-container input[type="checkbox"]');
+  const step1Button = container.querySelector('#step1-continue');
+  const skipButton = container.querySelector('#skip-breathing');
+  const confirmButton = container.querySelector('#step3-confirm');
+  const breathingText = container.querySelector('#breathing-instruction');
 
-  setupButtonDelay(button);
+  // Setup button delay for step 1
+  setupButtonDelay(step1Button, () => checklistItems.every(checked => checked));
 
-  taskInput.addEventListener('input', () => {
-    const hasInput = taskInput.value.trim().length > 0;
-    const isCounting = button.dataset.counting === 'true';
-    button.disabled = !hasInput || isCounting;
+  // Handle checklist item clicks
+  checkboxes.forEach((checkbox, index) => {
+    checkbox.addEventListener('change', () => {
+      checklistItems[index] = checkbox.checked;
+      // Manually trigger validation after delay
+      const allChecked = checklistItems.every(c => c);
+      const isCounting = step1Button.dataset.counting === 'true';
+      step1Button.disabled = !allChecked || isCounting;
+    });
   });
 
-  button.addEventListener('click', async () => {
-    const eveningTask = taskInput.value.trim();
-    if (!eveningTask) return;
-    const microActions = Array.from(microInputs).map(i => i.value.trim()).filter(t => t.length > 0);
-    button.disabled = true;
-    button.textContent = 'Starting evening mode...';
-    const response = await sendToBackground(MessageTypes.COMPLETE_LOGOFF, { eveningTask, microActions });
-    if (response?.success) onClose();
-    else {
-      button.disabled = false;
-      button.textContent = 'Start my evening';
+  // Step 1 continue button
+  step1Button.addEventListener('click', () => {
+    if (step1Button.disabled) return;
+    goToStep(2);
+  });
+
+  // Step 2: Breathing animation with auto-advance
+  function startBreathingAnimation() {
+    let phase = 0;
+    const phases = ['Breathe in...', 'Hold...', 'Breathe out...', 'Rest...'];
+
+    // Cycle through breathing phases
+    breatheInterval = setInterval(() => {
+      phase = (phase + 1) % phases.length;
+      breathingText.textContent = phases[phase];
+    }, 2000);
+
+    // Auto-advance after 12 seconds
+    breathingTimer = setTimeout(() => {
+      if (breatheInterval) clearInterval(breatheInterval);
+      goToStep(3);
+    }, 12000);
+  }
+
+  // Skip breathing button
+  skipButton.addEventListener('click', () => {
+    if (breathingTimer) clearTimeout(breathingTimer);
+    if (breatheInterval) clearInterval(breatheInterval);
+    goToStep(3);
+  });
+
+  // Step 3 confirm button
+  confirmButton.addEventListener('click', async () => {
+    confirmButton.disabled = true;
+    confirmButton.textContent = 'Starting evening mode...';
+
+    // Complete the logoff ritual (evening task already set in morning)
+    const response = await sendToBackground(MessageTypes.COMPLETE_LOGOFF, {
+      ritualCompleted: true
+    });
+
+    if (response?.success) {
+      onClose();
+    } else {
+      confirmButton.disabled = false;
+      confirmButton.textContent = "Let's go";
     }
   });
 
-  // Focus input after a short delay
-  setTimeout(() => taskInput.focus(), 100);
+  // Navigate between steps
+  function goToStep(step) {
+    currentStep = step;
+
+    // Update visibility
+    step1.classList.toggle('hidden', step !== 1);
+    step2.classList.toggle('hidden', step !== 2);
+    step3.classList.toggle('hidden', step !== 3);
+
+    // Update progress dots
+    progressDots.forEach((dot, index) => {
+      dot.classList.toggle('active', index < step);
+    });
+
+    // Start breathing animation when entering step 2
+    if (step === 2) {
+      startBreathingAnimation();
+    }
+  }
 
   return container;
 }
@@ -1648,7 +1995,8 @@ async function handleStateChange(newState, data = {}) {
 
   // Handle floating bubble for evening/rest active states
   if (newState === States.EVENING_ACTIVE || newState === States.REST_ACTIVE) {
-    const today = data.today || await sendToBackground(MessageTypes.GET_TODAY_DATA);
+    const stateResponse = data.today ? data : await sendToBackground(MessageTypes.GET_STATE);
+    const today = stateResponse.today || data.today;
     await floatingBubble.initialize(today);
     floatingBubble.show();
   } else {

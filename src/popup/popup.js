@@ -16,19 +16,24 @@ const States = {
   LOGOFF_PENDING: 'LOGOFF_PENDING',
   EVENING_ACTIVE: 'EVENING_ACTIVE',
   BEDTIME: 'BEDTIME',
-  SLEEP: 'SLEEP'
+  SLEEP: 'SLEEP',
+  // Rest day states
+  REST_MORNING_PENDING: 'REST_MORNING_PENDING',
+  REST_AFTERNOON_PENDING: 'REST_AFTERNOON_PENDING',
+  REST_EVENING_PENDING: 'REST_EVENING_PENDING',
+  REST_ACTIVE: 'REST_ACTIVE'
 };
 
 // Elements
 const stateIndicator = document.getElementById('state-indicator');
 const stateLabel = document.getElementById('state-label');
-const morningIntention = document.getElementById('morning-intention');
 const eveningTask = document.getElementById('evening-task');
-const intentionRow = document.getElementById('intention-row');
 const eveningRow = document.getElementById('evening-row');
+const goalLabelText = document.getElementById('goal-label-text');
 const progressRow = document.getElementById('progress-row');
 const progressFill = document.getElementById('progress-fill');
 const progressText = document.getElementById('progress-text');
+const lockIcon = document.getElementById('lock-icon');
 const muteToggle = document.getElementById('mute-toggle');
 const muteIcon = document.getElementById('mute-icon');
 const muteLabel = document.getElementById('mute-label');
@@ -37,12 +42,17 @@ const settingsButton = document.getElementById('settings-button');
 // State display names
 const stateDisplayNames = {
   [States.NOT_STARTED]: 'Getting started',
-  [States.MORNING_PENDING]: 'Waiting for morning check-in',
+  [States.MORNING_PENDING]: 'Set your evening goal',
   [States.WORK_HOURS]: 'Work hours',
   [States.LOGOFF_PENDING]: 'Time to log off',
   [States.EVENING_ACTIVE]: 'Evening mode',
   [States.BEDTIME]: 'Bedtime',
-  [States.SLEEP]: 'Rest time'
+  [States.SLEEP]: 'Rest time',
+  // Rest day states
+  [States.REST_MORNING_PENDING]: 'Set your morning intention',
+  [States.REST_AFTERNOON_PENDING]: 'Set your afternoon intention',
+  [States.REST_EVENING_PENDING]: 'Set your evening intention',
+  [States.REST_ACTIVE]: 'Rest day active'
 };
 
 // State CSS classes
@@ -51,7 +61,12 @@ const stateClasses = {
   [States.LOGOFF_PENDING]: 'work',
   [States.EVENING_ACTIVE]: 'evening',
   [States.BEDTIME]: 'bedtime',
-  [States.SLEEP]: 'sleep'
+  [States.SLEEP]: 'sleep',
+  // Rest day states (use 'rest' class for green styling)
+  [States.REST_MORNING_PENDING]: 'rest',
+  [States.REST_AFTERNOON_PENDING]: 'rest',
+  [States.REST_EVENING_PENDING]: 'rest',
+  [States.REST_ACTIVE]: 'rest'
 };
 
 // Initialize popup
@@ -69,7 +84,7 @@ async function initialize() {
 
 // Update UI with current state
 function updateUI(data) {
-  const { state, today, settings } = data;
+  const { state, today, settings, isGoalLocked } = data;
 
   // Update state indicator
   stateLabel.textContent = stateDisplayNames[state] || state;
@@ -77,18 +92,41 @@ function updateUI(data) {
 
   // Update today's info
   if (today) {
-    // Morning intention
-    if (today.morningIntention) {
-      morningIntention.textContent = truncate(today.morningIntention, 30);
-      intentionRow.classList.remove('hidden');
+    // Determine the current goal (work day vs rest day)
+    const isRestDay = state.startsWith('REST_');
+    let currentGoal = null;
+    let goalLabel = 'Evening goal:';
+
+    if (isRestDay) {
+      // Show the most recent rest day intention
+      if (today.restEveningIntention) {
+        currentGoal = today.restEveningIntention;
+        goalLabel = 'Rest goal:';
+      } else if (today.restAfternoonIntention) {
+        currentGoal = today.restAfternoonIntention;
+        goalLabel = 'Rest goal:';
+      } else if (today.restMorningIntention) {
+        currentGoal = today.restMorningIntention;
+        goalLabel = 'Rest goal:';
+      }
     } else {
-      intentionRow.classList.add('hidden');
+      currentGoal = today.eveningTask;
     }
 
-    // Evening task
-    if (today.eveningTask) {
-      eveningTask.textContent = truncate(today.eveningTask, 30);
+    if (currentGoal) {
+      eveningTask.textContent = truncate(currentGoal, 35);
+      // Update label text
+      if (goalLabelText) {
+        goalLabelText.textContent = goalLabel;
+      }
       eveningRow.classList.remove('hidden');
+
+      // Show lock icon if goal is locked (only for work days)
+      if (isGoalLocked && lockIcon && !isRestDay) {
+        lockIcon.classList.remove('hidden');
+      } else if (lockIcon) {
+        lockIcon.classList.add('hidden');
+      }
     } else {
       eveningRow.classList.add('hidden');
     }
@@ -129,7 +167,7 @@ function updateMuteUI(audioEnabled) {
 // Truncate text
 function truncate(text, maxLength) {
   if (text.length <= maxLength) return text;
-  return text.substring(0, maxLength - 1) + '…';
+  return text.substring(0, maxLength - 1) + '...';
 }
 
 // Event listeners

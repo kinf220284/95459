@@ -1,6 +1,6 @@
 import { States, MessageTypes, OverlayTypes } from '../shared/constants.js';
 import { storageManager } from './storage-manager.js';
-import { broadcastToTabs } from '../shared/messaging.js';
+import { broadcastToTabs, sendToActiveTab } from '../shared/messaging.js';
 import { isPastTime, isAfterMidnight, isWeekend, isMorningTime, isRestDay, getTimeBlock } from '../shared/time-utils.js';
 
 /**
@@ -66,13 +66,14 @@ class StateMachine {
       }
     }
 
-    // If day was reset OR if we're in a "progressed" state but no morning intention set today
+    // If day was reset OR if we're in a "progressed" state but no evening task set today
     // this handles the case where state persisted from yesterday
+    // Note: We now check eveningTask instead of morningIntention (goal set in morning)
     const workDayStates = [States.WORK_HOURS, States.LOGOFF_PENDING, States.EVENING_ACTIVE, States.BEDTIME];
     const restDayStates = [States.REST_MORNING_PENDING, States.REST_AFTERNOON_PENDING, States.REST_EVENING_PENDING, States.REST_ACTIVE];
 
     const needsCheckin = wasReset ||
-      (!currentToday.morningIntention && !currentToday.restMorningIntention && !currentToday.restAfternoonIntention && !currentToday.restEveningIntention &&
+      (!currentToday.eveningTask && !currentToday.restMorningIntention && !currentToday.restAfternoonIntention && !currentToday.restEveningIntention &&
        [...workDayStates, ...restDayStates].includes(savedState));
 
     if (needsCheckin && !isAfterMidnight()) {
@@ -110,8 +111,8 @@ class StateMachine {
         break;
 
       case States.MORNING_PENDING:
-        // If intention was already set, move to work hours
-        if (currentToday.morningIntention) {
+        // If evening task was already set (in morning), move to work hours
+        if (currentToday.eveningTask) {
           return States.WORK_HOURS;
         }
         break;
@@ -252,19 +253,20 @@ class StateMachine {
 
   /**
    * Handle actions when entering a state
+   * Uses sendToActiveTab() to only show overlay on active tab (not all tabs)
    */
   async onStateEnter(state) {
     switch (state) {
       case States.MORNING_PENDING:
-        // Show morning check-in overlay (broadcast includes active tab)
-        await broadcastToTabs(MessageTypes.SHOW_OVERLAY, {
+        // Show morning check-in overlay on active tab only
+        await sendToActiveTab(MessageTypes.SHOW_OVERLAY, {
           overlayType: OverlayTypes.MORNING_CHECKIN
         });
         break;
 
       case States.LOGOFF_PENDING:
-        // Show log-off ritual overlay (broadcast includes active tab)
-        await broadcastToTabs(MessageTypes.SHOW_OVERLAY, {
+        // Show log-off ritual overlay on active tab only
+        await sendToActiveTab(MessageTypes.SHOW_OVERLAY, {
           overlayType: OverlayTypes.LOGOFF_RITUAL
         });
         break;
@@ -275,8 +277,8 @@ class StateMachine {
         break;
 
       case States.BEDTIME:
-        // Trigger bedtime PiP (broadcast includes active tab)
-        await broadcastToTabs(MessageTypes.SHOW_OVERLAY, {
+        // Trigger bedtime PiP on active tab only
+        await sendToActiveTab(MessageTypes.SHOW_OVERLAY, {
           overlayType: OverlayTypes.BEDTIME_PIP
         });
         break;
@@ -284,21 +286,21 @@ class StateMachine {
       // Rest day states
       case States.REST_MORNING_PENDING:
         console.log('onStateEnter: REST_MORNING_PENDING - showing overlay');
-        await broadcastToTabs(MessageTypes.SHOW_OVERLAY, {
+        await sendToActiveTab(MessageTypes.SHOW_OVERLAY, {
           overlayType: OverlayTypes.REST_MORNING
         });
         break;
 
       case States.REST_AFTERNOON_PENDING:
         console.log('onStateEnter: REST_AFTERNOON_PENDING - showing overlay');
-        await broadcastToTabs(MessageTypes.SHOW_OVERLAY, {
+        await sendToActiveTab(MessageTypes.SHOW_OVERLAY, {
           overlayType: OverlayTypes.REST_AFTERNOON
         });
         break;
 
       case States.REST_EVENING_PENDING:
         console.log('onStateEnter: REST_EVENING_PENDING - showing overlay');
-        await broadcastToTabs(MessageTypes.SHOW_OVERLAY, {
+        await sendToActiveTab(MessageTypes.SHOW_OVERLAY, {
           overlayType: OverlayTypes.REST_EVENING
         });
         break;
@@ -310,7 +312,7 @@ class StateMachine {
   }
 
   /**
-   * Handle morning intention set
+   * Handle morning intention set (legacy - kept for compatibility)
    */
   async setMorningIntention(intention, microActions = []) {
     if (this.currentState !== States.MORNING_PENDING) {
@@ -321,6 +323,25 @@ class StateMachine {
     if (microActions.length > 0) {
       updates.microActions = microActions.map(text => ({ text, done: false }));
     }
+
+    await storageManager.updateToday(updates);
+    await this.transition(States.WORK_HOURS);
+    return true;
+  }
+
+  /**
+   * Handle evening task set from morning check-in (new flow)
+   * Sets the evening goal in the morning, not at logoff
+   */
+  async setEveningTaskFromMorning(eveningTask, microActions = []) {
+    if (this.currentState !== States.MORNING_PENDING) {
+      return false;
+    }
+
+    const updates = {
+      eveningTask,
+      microActions: microActions.map(text => ({ text, done: false }))
+    };
 
     await storageManager.updateToday(updates);
     await this.transition(States.WORK_HOURS);
@@ -349,16 +370,16 @@ class StateMachine {
   }
 
   /**
-   * Handle log-off completion
+   * Handle log-off ritual completion
+   * Note: Evening task is now set in the morning, not at logoff
    */
-  async completeLogoff(eveningTask, microActions) {
+  async completeLogoff() {
     if (this.currentState !== States.LOGOFF_PENDING) {
       return false;
     }
 
     await storageManager.updateToday({
-      eveningTask,
-      microActions: microActions.map(text => ({ text, done: false })),
+      logoffRitualCompleted: true,
       logoffTime: new Date().toISOString()
     });
 

@@ -3,6 +3,7 @@ import { sendToBackground } from '../../shared/messaging.js';
 
 /**
  * Create morning check-in overlay
+ * Now sets evening goal + micro-actions instead of work intention
  */
 export function createMorningCheckinOverlay(data, onClose) {
   const container = document.createElement('div');
@@ -12,73 +13,116 @@ export function createMorningCheckinOverlay(data, onClose) {
   const greeting = getGreeting(now.getHours());
 
   container.innerHTML = `
-    <div class="overlay-card">
+    <div class="overlay-card overlay-card-morning">
       <h1 class="overlay-title">${greeting}</h1>
       <p class="overlay-subtitle">
-        What's the one thing you want to make sure happens today?
+        What's the <strong class="text-accent">one thing</strong> you want to do for yourself <strong class="text-accent">after work</strong> today?
       </p>
 
-      <label class="overlay-label">Your intention for today</label>
+      <label class="overlay-label">Your evening intention</label>
       <input
         type="text"
         class="overlay-input"
-        id="morning-intention"
-        placeholder="e.g., Finish the project proposal"
+        id="evening-task"
+        placeholder="e.g., Work on my side project for 30 min"
         autofocus
       />
+
+      <label class="overlay-label">Break it down into tiny steps (optional)</label>
+      <div id="micro-actions-container">
+        <input
+          type="text"
+          class="overlay-input"
+          placeholder="First tiny step..."
+          data-index="0"
+        />
+        <input
+          type="text"
+          class="overlay-input"
+          placeholder="Next step..."
+          data-index="1"
+        />
+        <input
+          type="text"
+          class="overlay-input"
+          placeholder="Final step..."
+          data-index="2"
+        />
+      </div>
 
       <button
         class="overlay-button"
         id="morning-submit"
-        data-text="Let's do this"
+        data-text="Set my evening goal"
         disabled
       >
-        Let's do this (${Timing.BUTTON_DELAY_SECONDS})
+        Set my evening goal (${Timing.BUTTON_DELAY_SECONDS})
       </button>
 
       <p class="text-muted mt-16" style="font-size: 12px;">
-        This helps you stay focused on what matters.
+        I'll remind you when it's time to log off.
       </p>
     </div>
   `;
 
-  const input = container.querySelector('#morning-intention');
+  const taskInput = container.querySelector('#evening-task');
+  const microInputs = container.querySelectorAll('#micro-actions-container input');
   const button = container.querySelector('#morning-submit');
 
   // Setup 4-second button delay
   setupButtonDelay(button);
 
-  // Enable button when input has value
-  input.addEventListener('input', () => {
-    // Button enabled state is controlled by delay, but we track validity
-    button.dataset.valid = input.value.trim().length > 0;
+  // Enable button when task input has value
+  taskInput.addEventListener('input', () => {
+    button.dataset.valid = taskInput.value.trim().length > 0;
   });
 
   // Handle submit
   button.addEventListener('click', async () => {
-    const intention = input.value.trim();
-    if (!intention) return;
+    const eveningTask = taskInput.value.trim();
+    if (!eveningTask) return;
+
+    // Collect non-empty micro actions
+    const microActions = Array.from(microInputs)
+      .map(input => input.value.trim())
+      .filter(text => text.length > 0);
 
     button.disabled = true;
-    button.textContent = 'Setting intention...';
+    button.textContent = 'Setting your goal...';
 
-    const response = await sendToBackground(MessageTypes.SET_MORNING_INTENTION, {
-      intention
+    const response = await sendToBackground(MessageTypes.SET_EVENING_TASK, {
+      eveningTask,
+      microActions
     });
 
     if (response?.success) {
       onClose();
     } else {
       button.disabled = false;
-      button.textContent = 'Let\'s do this';
+      button.textContent = 'Set my evening goal';
     }
   });
 
-  // Handle enter key
-  input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !button.disabled && input.value.trim()) {
-      button.click();
+  // Handle enter key on main task input - move to micro-actions
+  taskInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      microInputs[0].focus();
     }
+  });
+
+  // Handle enter on micro action inputs
+  microInputs.forEach((input, index) => {
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (index < microInputs.length - 1) {
+          microInputs[index + 1].focus();
+        } else if (!button.disabled && taskInput.value.trim()) {
+          button.click();
+        }
+      }
+    });
   });
 
   return container;

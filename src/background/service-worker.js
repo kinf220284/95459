@@ -1,9 +1,12 @@
-import { MessageTypes, States } from '../shared/constants.js';
-import { createMessageListener, sendToActiveTab } from '../shared/messaging.js';
+import { MessageTypes, States, OverlayTypes } from '../shared/constants.js';
+import { createMessageListener, sendToActiveTab, sendToTab } from '../shared/messaging.js';
 import { storageManager } from './storage-manager.js';
 import { stateMachine } from './state-machine.js';
 import { alarmManager } from './alarm-manager.js';
-import { setDevTimeOverride, setDevDateOverride, clearDevOverrides, getTimeBlock } from '../shared/time-utils.js';
+import { setDevTimeOverride, setDevDateOverride, clearDevOverrides, getTimeBlock, isGoalLocked } from '../shared/time-utils.js';
+
+// Track last active tab for overlay switching
+let lastActiveTabId = null;
 
 /**
  * Service worker - main background entry point
@@ -124,10 +127,13 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 chrome.runtime.onMessage.addListener(
   createMessageListener({
     [MessageTypes.GET_STATE]: async () => {
+      const settings = await storageManager.getSettings();
       return {
         state: stateMachine.getState(),
         today: await storageManager.getToday(),
-        settings: await storageManager.getSettings()
+        settings,
+        isGoalLocked: isGoalLocked(settings.logoffTime),
+        bubblePosition: await storageManager.getBubblePosition()
       };
     },
 
@@ -142,6 +148,44 @@ chrome.runtime.onMessage.addListener(
         await alarmManager.setupAlarmsForState(States.WORK_HOURS, settings);
       }
       return { success };
+    },
+
+    [MessageTypes.SET_EVENING_TASK]: async (message) => {
+      const currentState = stateMachine.getState();
+      const settings = await storageManager.getSettings();
+
+      // Handle setting evening task from morning check-in
+      if (currentState === States.MORNING_PENDING) {
+        const success = await stateMachine.setEveningTaskFromMorning(
+          message.eveningTask,
+          message.microActions || []
+        );
+        if (success) {
+          await alarmManager.setupAlarmsForState(States.WORK_HOURS, settings);
+        }
+        return { success };
+      }
+
+      // Handle editing evening task during WORK_HOURS (before lock time)
+      if (currentState === States.WORK_HOURS) {
+        // Check if goal is locked
+        if (isGoalLocked(settings.logoffTime)) {
+          return {
+            success: false,
+            error: 'Goal is locked - commit to what you set this morning',
+            locked: true
+          };
+        }
+
+        // Allow edit before lock time
+        await storageManager.updateToday({
+          eveningTask: message.eveningTask,
+          microActions: (message.microActions || []).map(text => ({ text, done: false }))
+        });
+        return { success: true };
+      }
+
+      return { success: false, error: 'Invalid state for setting evening task' };
     },
 
     SET_REST_DAY_INTENTION: async (message) => {
@@ -159,10 +203,8 @@ chrome.runtime.onMessage.addListener(
     },
 
     [MessageTypes.COMPLETE_LOGOFF]: async (message) => {
-      const success = await stateMachine.completeLogoff(
-        message.eveningTask,
-        message.microActions
-      );
+      // Evening task already set in morning - just complete the ritual
+      const success = await stateMachine.completeLogoff();
       if (success) {
         const settings = await storageManager.getSettings();
         await alarmManager.setupAlarmsForState(States.EVENING_ACTIVE, settings);
@@ -271,26 +313,43 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
   }
 });
 
-// Handle tab activation - show overlay on newly focused tab if needed
+// Map states to their overlay types for tab switching
+function getOverlayTypeForState(state) {
+  const stateToOverlay = {
+    [States.MORNING_PENDING]: OverlayTypes.MORNING_CHECKIN,
+    [States.LOGOFF_PENDING]: OverlayTypes.LOGOFF_RITUAL,
+    [States.BEDTIME]: OverlayTypes.BEDTIME_PIP,
+    [States.REST_MORNING_PENDING]: OverlayTypes.REST_MORNING,
+    [States.REST_AFTERNOON_PENDING]: OverlayTypes.REST_AFTERNOON,
+    [States.REST_EVENING_PENDING]: OverlayTypes.REST_EVENING
+  };
+  return stateToOverlay[state] || null;
+}
+
+// Handle tab activation - show overlay on newly focused tab, hide on previous
 chrome.tabs.onActivated.addListener(async (activeInfo) => {
+  const previousTabId = lastActiveTabId;
+  lastActiveTabId = activeInfo.tabId;
+
   try {
     const tab = await chrome.tabs.get(activeInfo.tabId);
     if (!tab.url?.startsWith('http')) return;
 
     const state = stateMachine.getState();
-    const pendingStates = [
-      States.MORNING_PENDING,
-      States.LOGOFF_PENDING,
-      States.REST_MORNING_PENDING,
-      States.REST_AFTERNOON_PENDING,
-      States.REST_EVENING_PENDING
-    ];
+    const overlayType = getOverlayTypeForState(state);
 
-    if (pendingStates.includes(state)) {
-      console.log('Tab activated, sending state:', state, 'to tab:', activeInfo.tabId);
-      await chrome.tabs.sendMessage(activeInfo.tabId, {
-        type: MessageTypes.STATE_CHANGED,
-        newState: state
+    // If we're in a pending state, handle overlay switching
+    if (overlayType) {
+      // Hide overlay on previous tab (if different)
+      if (previousTabId && previousTabId !== activeInfo.tabId) {
+        console.log('Hiding overlay on previous tab:', previousTabId);
+        await sendToTab(previousTabId, MessageTypes.HIDE_OVERLAY, {}).catch(() => {});
+      }
+
+      // Show overlay on new tab
+      console.log('Showing overlay on new tab:', activeInfo.tabId, 'state:', state);
+      await sendToTab(activeInfo.tabId, MessageTypes.SHOW_OVERLAY, {
+        overlayType: overlayType
       });
     }
   } catch (error) {

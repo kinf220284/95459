@@ -232,11 +232,8 @@ class AlarmManager {
       await this.stopEveningPrompts();
       await stateMachine.transition(States.BEDTIME);
 
-      // Trigger bedtime PiP on active tab
+      // Trigger bedtime PiP on active tab only
       await sendToActiveTab(MessageTypes.SHOW_OVERLAY, {
-        overlayType: OverlayTypes.BEDTIME_PIP
-      });
-      await broadcastToTabs(MessageTypes.SHOW_OVERLAY, {
         overlayType: OverlayTypes.BEDTIME_PIP
       });
     }
@@ -245,10 +242,8 @@ class AlarmManager {
     if (state === States.REST_ACTIVE || state === States.REST_EVENING_PENDING) {
       await stateMachine.forceState(States.BEDTIME);
 
+      // Trigger bedtime PiP on active tab only
       await sendToActiveTab(MessageTypes.SHOW_OVERLAY, {
-        overlayType: OverlayTypes.BEDTIME_PIP
-      });
-      await broadcastToTabs(MessageTypes.SHOW_OVERLAY, {
         overlayType: OverlayTypes.BEDTIME_PIP
       });
     }
@@ -281,13 +276,14 @@ class AlarmManager {
     }
 
     // Check if tired brain should be triggered
+    // Use sendToActiveTab to only show on active tab (not all tabs)
     if (today.dismissCount >= Timing.TIRED_BRAIN_THRESHOLD && !today.tiredBrainTriggered) {
-      await broadcastToTabs(MessageTypes.SHOW_OVERLAY, {
+      await sendToActiveTab(MessageTypes.SHOW_OVERLAY, {
         overlayType: OverlayTypes.TIRED_BRAIN
       });
       await storageManager.updateToday({ tiredBrainTriggered: true });
     } else {
-      await broadcastToTabs(MessageTypes.SHOW_OVERLAY, {
+      await sendToActiveTab(MessageTypes.SHOW_OVERLAY, {
         overlayType: OverlayTypes.EVENING_PROMPT
       });
     }
@@ -301,12 +297,10 @@ class AlarmManager {
     const today = await storageManager.getToday();
 
     // Only transition if we're in REST_ACTIVE and haven't set afternoon intention
+    // Use sendToActiveTab only to prevent overlay on all tabs
     if (state === States.REST_ACTIVE && !today.restAfternoonIntention) {
       await stateMachine.forceState(States.REST_AFTERNOON_PENDING);
       await sendToActiveTab(MessageTypes.SHOW_OVERLAY, {
-        overlayType: OverlayTypes.REST_AFTERNOON
-      });
-      await broadcastToTabs(MessageTypes.SHOW_OVERLAY, {
         overlayType: OverlayTypes.REST_AFTERNOON
       });
     }
@@ -320,12 +314,10 @@ class AlarmManager {
     const today = await storageManager.getToday();
 
     // Only transition if we're in REST_ACTIVE and haven't set evening intention
+    // Use sendToActiveTab only to prevent overlay on all tabs
     if (state === States.REST_ACTIVE && !today.restEveningIntention) {
       await stateMachine.forceState(States.REST_EVENING_PENDING);
       await sendToActiveTab(MessageTypes.SHOW_OVERLAY, {
-        overlayType: OverlayTypes.REST_EVENING
-      });
-      await broadcastToTabs(MessageTypes.SHOW_OVERLAY, {
         overlayType: OverlayTypes.REST_EVENING
       });
     }

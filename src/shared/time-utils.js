@@ -175,3 +175,25 @@ export function isMorningTime(logoffTime = '18:30') {
   // After 5am and before logoff time
   return hour >= 5 && !isPastTime(logoffTime);
 }
+
+/**
+ * Check if the evening goal is locked (2 hours before logoff time)
+ * Goals lock to implement pre-commitment device from behavioral economics research
+ * @param {string} logoffTime - Logoff time in HH:MM format
+ * @returns {boolean} True if goal is locked
+ */
+export function isGoalLocked(logoffTime = '18:30') {
+  const logoffDate = getTimeToday(logoffTime);
+  const lockTime = new Date(logoffDate.getTime() - (2 * 60 * 60 * 1000)); // 2 hours before
+  return getNow() >= lockTime;
+}
+
+/**
+ * Get the lock time for a given logoff time
+ * @param {string} logoffTime - Logoff time in HH:MM format
+ * @returns {Date} The time when the goal becomes locked
+ */
+export function getGoalLockTime(logoffTime = '18:30') {
+  const logoffDate = getTimeToday(logoffTime);
+  return new Date(logoffDate.getTime() - (2 * 60 * 60 * 1000)); // 2 hours before
+}

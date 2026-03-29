@@ -85,6 +85,7 @@ body {
 .state-indicator.evening .state-dot { background: var(--color-accent); }
 .state-indicator.bedtime .state-dot { background: #c97ca8; }
 .state-indicator.sleep .state-dot { background: #a87cc9; }
+.state-indicator.rest .state-dot { background: var(--color-success); }
 
 /* Today Info */
 .today-info {
@@ -102,6 +103,14 @@ body {
 .info-label {
   color: var(--color-text-muted);
   flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.lock-icon {
+  font-size: 11px;
+  opacity: 0.8;
 }
 
 .info-value {

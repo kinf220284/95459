@@ -106,6 +106,14 @@ export const DevSettings = {
   dateOverride: null   // YYYY-MM-DD or null
 };
 
+// Default log-off ritual checklist items
+export const DefaultLogoffRitual = [
+  "Close work applications",
+  "Clear browser tabs",
+  "Set 'away' status on work chat",
+  "Take a deep breath"
+];
+
 // Design tokens
 export const DesignTokens = {
   colorBg: 'rgba(26, 26, 46, 0.97)',
